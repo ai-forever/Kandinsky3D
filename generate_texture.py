@@ -37,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Run the pinned RMBG model on RGB input before texturing.")
     parser.add_argument("--offload", choices=("model", "sequential", "none"), default="model",
                         help="Model placement strategy. Sequential uses less VRAM but runs slower.")
+    parser.add_argument("--xatlas-timeout", type=float, default=300.0, metavar="SECONDS",
+                        help="Time limit for UV unwrapping in seconds (default: 300).")
     return parser
 
 
@@ -149,7 +151,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     configure_offload(pipe, args.offload)
 
-    textured = pipe(image, mesh)
+    textured = pipe(image, mesh, xatlas_timeout_seconds=args.xatlas_timeout)
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "textured_mesh.glb"
     textured.mesh.export(str(output_path), file_type="glb")

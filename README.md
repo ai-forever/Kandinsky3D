@@ -305,6 +305,17 @@ to `model`; use `--offload sequential` to reduce VRAM at the cost of speed, or
 running the download script from this checkout; for an installed package, use
 `BLENDER_PATH` or put Blender on `PATH`.
 
+UV unwrapping runs on the CPU and slows down quickly as the face count grows.
+For one detailed mesh it took 24 seconds at 25k faces, about 2 minutes at 50k
+and 29 minutes at 137k. It stops with an error after 300 seconds by default. If
+you reach this limit, lower `--max-faces` in `generate.py` or raise
+`--xatlas-timeout` in `generate_texture.py`. The mesh can have more faces than
+the `--max-faces` value.
+
+The first texture run on an H100 takes longer because Blender 4.1.1 has no
+prebuilt CUDA kernel for this GPU and compiles one. This took about 9 minutes
+in one test. Later runs reuse the compiled kernel.
+
 Run the model-independent regression checks with `python -m unittest discover -s tests -v`.
 
 ## Runtime and GPU memory on NVIDIA H100
