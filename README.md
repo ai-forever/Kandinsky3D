@@ -151,6 +151,12 @@ bash install.sh
 conda activate kandinsky3d
 ```
 
+On an H100, the installer builds FlashAttention 3, FlexGEMM and the Kandinsky3D
+kernels from source. This took about an hour in one test on a busy machine, most
+of it for FlashAttention 3, and pip only prints `still running` during this time.
+To skip building FlashAttention 3, run `KANDINSKY3D_BUILD_FA3=0 bash install.sh`;
+the installer then installs FlashAttention 2.8.3 instead.
+
 ### Native Windows x64
 
 Install the CUDA toolkit with `nvcc` (12.8 for the commands below), Visual
