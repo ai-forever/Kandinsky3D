@@ -151,6 +151,12 @@ bash install.sh
 conda activate kandinsky3d
 ```
 
+On an H100, the installer builds FlashAttention 3, FlexGEMM and the Kandinsky3D
+kernels from source. This took about an hour in one test on a busy machine, most
+of it for FlashAttention 3, and pip only prints `still running` during this time.
+To skip building FlashAttention 3, run `KANDINSKY3D_BUILD_FA3=0 bash install.sh`;
+the installer then installs FlashAttention 2.8.3 instead.
+
 ### Native Windows x64
 
 Install the CUDA toolkit with `nvcc` (12.8 for the commands below), Visual
@@ -304,6 +310,17 @@ to `model`; use `--offload sequential` to reduce VRAM at the cost of speed, or
 `--offload none` when the full pipeline fits on the GPU. Blender is found after
 running the download script from this checkout; for an installed package, use
 `BLENDER_PATH` or put Blender on `PATH`.
+
+UV unwrapping runs on the CPU and slows down quickly as the face count grows.
+For one detailed mesh it took 24 seconds at 25k faces, about 2 minutes at 50k
+and 29 minutes at 137k. It stops with an error after 300 seconds by default. If
+you reach this limit, lower `--max-faces` in `generate.py` or raise
+`--xatlas-timeout` in `generate_texture.py`. The mesh can have more faces than
+the `--max-faces` value.
+
+The first texture run on an H100 takes longer because Blender 4.1.1 has no
+prebuilt CUDA kernel for this GPU and compiles one. This took about 9 minutes
+in one test. Later runs reuse the compiled kernel.
 
 Run the model-independent regression checks with `python -m unittest discover -s tests -v`.
 
