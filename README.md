@@ -305,7 +305,7 @@ to `model`; use `--offload sequential` to reduce VRAM at the cost of speed, or
 running the download script from this checkout; for an installed package, use
 `BLENDER_PATH` or put Blender on `PATH`.
 
-Run the model-independent regression checks with `python -m unittest discover -s tests -v`.
+Run the environment and kernel checks with `python check_environment.py` (requires a CUDA GPU).
 
 ## Runtime and GPU memory on NVIDIA H100
 
