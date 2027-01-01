@@ -1,6 +1,7 @@
 import os
 import math
 import time
+import warnings
 import torch
 
 from . import custom_ops
@@ -153,4 +154,10 @@ def simplify(verts, faces, n_faces=200000, max_iters=10000, *, deadline=None, mu
     budget = -1.0 if remaining is None else remaining
     verts, faces = _libmesh.simplify(verts, faces, n_faces, max_iters, budget, multiwave_qem)
     check_mesh_deadline(deadline, "mesh simplification")
+    if len(faces) > n_faces:
+        warnings.warn(
+            f"Mesh simplification stopped at {len(faces):,} faces, above the target of {n_faces:,}.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     return verts, faces

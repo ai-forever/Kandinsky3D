@@ -11,6 +11,10 @@ using namespace torch::indexing;
 // Source and item are nonnegative int32 indices. Unsigned halves preserve their sort order.
 constexpr int area_lanes = 4;
 
+// Smallest allowed dot product between a face normal before and after one collapse.
+constexpr float strict_normal_dot = 0.95f;
+constexpr float loose_normal_dot = 0.2f;
+
 __device__ __forceinline__ int64_t adjacency_key(int64_t source, int64_t item) {
     return (source << 32) | item;
 }
@@ -258,7 +262,8 @@ __global__ void calculate_costs(const int n_edges, const int64_t* codes, const i
 __global__ void select_edges(const int n_edges, const int64_t* codes, const float* costs, const float* poses,
                              bool* selected, const int n_vertices, const float* vertices, const int* vrange,
                              const int* frange, const int64_t* fcodes, const int n_faces, const int* faces,
-                             const int* offsets, const bool* old_mask, const float4* face_geometry, int locked_vertices) {
+                             const int* offsets, const bool* old_mask, const float4* face_geometry, int locked_vertices,
+                             float min_normal_dot) {
 
     const int gidx = global_idx();
     if(gidx >= n_edges) return;
@@ -329,7 +334,7 @@ __global__ void select_edges(const int n_edges, const int64_t* codes, const floa
             float3 nnext = normalize(cross(d0, d1));
             float anext = length(cross(vpos[1] - vpos[0], vpos[2] - vpos[0]));
 
-            if (dot(ncurr, nnext) < 0.95f) select = false; // Limit normal rotation per collapse.
+            if (dot(ncurr, nnext) < min_normal_dot) select = false; // Limit normal rotation per collapse.
             if (anext < acurr * 1e-3f) select = false; // degenerate area
             if (fabs(dot(d0, d1)) > 0.999f) select = false; // degenerate angle
         }
@@ -882,6 +887,7 @@ std::vector<torch::Tensor> cuda_simplify(torch::Tensor v, torch::Tensor f, int n
 
     torch::Tensor cached_offsets, cached_costs, cached_poses, cached_mask;
     int prev_faces = n_faces + 1;
+    float min_normal_dot = strict_normal_dot;
     for(int iter_idx = 0; n_faces > num_faces && prev_faces > n_faces && iter_idx < max_iters; iter_idx++){
         check_deadline();
         auto poses = torch::empty({n_edges, 3}, torch::TensorOptions().dtype(torch::kFloat32).device(v.device()));
@@ -903,15 +909,23 @@ std::vector<torch::Tensor> cuda_simplify(torch::Tensor v, torch::Tensor f, int n
             frange.data_ptr<int>(), fcodes.data_ptr<int64_t>(), n_faces, f.data_ptr<int>(),
             cached_offsets.defined() ? cached_offsets.data_ptr<int>() : nullptr,
             cached_mask.defined() ? cached_mask.data_ptr<bool>() : nullptr,
-            reinterpret_cast<float4*>(face_geometry.data_ptr<float>()), locked_vertices);
+            reinterpret_cast<float4*>(face_geometry.data_ptr<float>()), locked_vertices, min_normal_dot);
         cached_costs = torch::Tensor();
         cached_poses = torch::Tensor();
         cached_mask = torch::Tensor();
         cached_offsets = torch::Tensor();
 
         auto selected_edges = torch::nonzero(edges_mask).view({-1});
-        if (selected_edges.size(0) < 1) break;
         const int max_collapse = (n_faces - num_faces + 1) / 2;
+        // On rough surfaces the strict limit can block almost every edge far above the target.
+        // Loosen it once the allowed edges cannot cover the remaining reduction, before the
+        // loop spends the expensive ones. Chunks with locked vertices keep it: a global pass follows.
+        if (selected_edges.size(0) < max_collapse && !locked_vertices && min_normal_dot > loose_normal_dot) {
+            min_normal_dot = loose_normal_dot;
+            --iter_idx; // Nothing was collapsed, so this was not a round.
+            continue;
+        }
+        if (selected_edges.size(0) < 1) break;
         if (selected_edges.size(0) > max_collapse) {
             auto order = costs.index({selected_edges}).argsort();
             selected_edges = selected_edges.index({order.slice(0, 0, max_collapse)});
