@@ -17,8 +17,7 @@ def resolve_image_processor(root: Union[str, Path]) -> Kandinsky3DImageProcessor
     directory = Path(root) / "image_processor"
     if not (directory / Kandinsky3DImageProcessor.config_name).is_file():
         raise ValueError(
-            "Missing image_processor config; migrate this snapshot with "
-            "scripts/migrate_kandinsky3d_hub_v2.py before loading it"
+            "Missing image_processor/preprocessor_config.json in this snapshot"
         )
     return Kandinsky3DImageProcessor.from_config(
         Kandinsky3DImageProcessor.load_config(directory))
